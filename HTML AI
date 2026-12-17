@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LynxL-AI - Кодын зөвлөгч</title>
+<meta name="description" content="LynxL-AI: HTML болон код сурахад туслах монгол сайт">
+<meta name="claude:search" content="Монгол хэл дээрх кодын зөвлөгч чатбот. HTML таг, програмчлалын хэлний жишээ асууж, сорилт бөглөнө.">
+<style>
+  :root { --bg:#eef3f8; --card:#ffffff; --text:#17263a; --main:#1f5fbf; --code:#17263a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"Segoe UI",Arial,sans-serif; line-height:1.5; }
+  main { max-width:640px; margin:0 auto; padding:16px; }
+  h1 { font-family:Consolas,monospace; color:var(--main); }
+  #chat { background:var(--card); border:2px solid var(--main); border-radius:6px; height:55vh; overflow-y:auto; padding:12px; }
+  .msg { margin:0 0 12px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .user { text-align:right; color:var(--main); font-weight:600; }
+  .quiz { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  pre { background:var(--code); color:#e8f1ff; padding:10px; border-radius:6px; overflow-x:auto; }
+  .row { flex-wrap:wrap; display:flex; gap:8px; margin-top:10px; }
+  input { flex:1; min-width:0; }
+  input, button { font:inherit; padding:10px; border:2px solid var(--main); border-radius:6px; }
+  button { background:var(--main); color:#fff; cursor:pointer; }
+  /* ===== ГОЁ ЗАГВАР ===== */
+  :root { --main:#6d3df2; --code:#1e1645; }
+  body { background:linear-gradient(160deg,#6d3df2,#e0489e 55%,#ffb347) fixed; min-height:100vh; }
+  main { background:var(--bg); margin:16px auto; border-radius:24px; box-shadow:0 12px 40px #2a0a5e66; }
+  h1 { font-family:"Trebuchet MS",sans-serif; text-align:center; margin:4px 0 12px; }
+  #chat { border:0; border-radius:18px; }
+  .msg { width:fit-content; max-width:90%; padding:8px 14px; border-radius:16px; }
+  .msg.bot { background:#efe9ff; }
+  .msg.bot::before { content:"🤖 "; }
+  .msg.user { margin-left:auto; background:var(--main); color:#fff; }
+  input, button { border-radius:999px; }
+  button:hover { filter:brightness(1.15); }
+  button:disabled { opacity:.5; cursor:default; }
+  #test { background:#d92f7c; border-color:#d92f7c; }
+  summary { cursor:pointer; font-weight:600; }
+  :root { box-sizing:border-box; padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px); }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#17122e; --card:#221b45; --text:#eee9ff; color-scheme:dark; }
+    .msg.bot { background:#35296b; }
+    h1, summary { color:#c3adff; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>✨ LynxL-AI 💻</h1>
+  <div id="chat" aria-live="polite"></div>
+  <div id="topics" class="quiz" style="margin-top:10px"></div>
+  <details style="margin-top:10px"><summary>📚 Бүх HTML таг</summary><div id="tags" class="quiz" style="margin-top:8px"></div></details>
+  <div class="row">
+    <input id="input" placeholder="Жишээ нь: python давталт">
+    <button id="send">Асуух 🚀</button>
+    <button id="test">🏆 Сорилт (0)</button>
+  </div>
+</main>
+
+<script>
+// ===== МЭДЛЭГИЙН САН =====
+// Шинэ зөвлөгөө нэмэх бол доорх шиг нэг блок хуулж нэмээрэй.
+// words = түлхүүр үгс, text = тайлбар, code = жишээ код
+const knowledge = [
+  { words: ["бүтэц", "эхлэх", "эхлэл", "butets", "ehleh"],
+    text: "HTML хуудас бүр ийм үндсэн бүтэцтэй. head нь тохиргоо, body нь харагдах хэсэг.",
+    code: "<!DOCTYPE html>\n<html>\n  <head>\n    <title>Миний хуудас</title>\n  </head>\n  <body>\n    Сайн уу!\n  </body>\n</html>",
+    quiz: { ask: "Хуудсан дээр харагдах зүйлсийг аль тагт бичих вэ?", options: ["head", "body", "title"], right: 1 } },
+  { words: ["гарчиг", "garchig", "h1", "title"],
+    text: "Гарчигт h1-ээс h6 хүртэл таг ашиглана. h1 хамгийн том нь.",
+    code: "<h1>Том гарчиг</h1>\n<h2>Дэд гарчиг</h2>",
+    quiz: { ask: "Хамгийн том гарчиг аль нь вэ?", options: ["h6", "h1", "head"], right: 1 } },
+  { words: ["зураг", "zurag", "img"],
+    text: "img тагаар зураг оруулна. src нь зургийн зам, alt нь зургийн тайлбар.",
+    code: "<img src=\"cat.jpg\" alt=\"Муур\" width=\"300\">",
+    quiz: { ask: "Зургийн замыг аль атрибутаар заах вэ?", options: ["href", "alt", "src"], right: 2 } },
+  { words: ["холбоос", "линк", "holboos", "link"],
+    text: "a тагаар холбоос хийнэ. href нь очих хаяг.",
+    code: "<a href=\"https://google.com\">Google руу очих</a>",
+    quiz: { ask: "Холбоосын таг аль нь вэ?", options: ["a", "link", "url"], right: 0 } },
+  { words: ["жагсаалт", "jagsaalt", "list"],
+    text: "ul нь цэгтэй, ol нь дугаартай жагсаалт. li нь нэг мөр.",
+    code: "<ul>\n  <li>Алим</li>\n  <li>Банана</li>\n</ul>",
+    quiz: { ask: "Дугаартай жагсаалт аль таг вэ?", options: ["ul", "ol", "li"], right: 1 } },
+  { words: ["товч", "tovch", "button"],
+    text: "button тагаар товч хийнэ. onclick нь дарахад юу болохыг заана.",
+    code: "<button onclick=\"alert('Сайн уу')\">Дар</button>",
+    quiz: { ask: "Товч дарахад ажиллах атрибут аль нь вэ?", options: ["onclick", "src", "alt"], right: 0 } },
+  { words: ["хүснэгт", "husnegt", "table"],
+    text: "table дотор tr (мөр), th (толгой), td (нүд) байна.",
+    code: "<table>\n  <tr><th>Нэр</th><th>Нас</th></tr>\n  <tr><td>Бат</td><td>20</td></tr>\n</table>",
+    quiz: { ask: "Хүснэгтийн мөрийг аль таг үүсгэх вэ?", options: ["td", "th", "tr"], right: 2 } },
+  { words: ["өнгө", "ungu", "color", "css", "загвар"],
+    text: "Өнгө, загварыг CSS-ээр өгнө. head дотор style таг бичнэ.",
+    code: "<style>\n  body { background: lightblue; }\n  h1 { color: navy; }\n</style>",
+    quiz: { ask: "Текстийн өнгийг өөрчлөх CSS аль нь вэ?", options: ["color", "background", "font-size"], right: 0 } },
+  { words: ["форм", "бөглөх", "input", "form"],
+    text: "form, input тагаар хэрэглэгчээс мэдээлэл авна.",
+    code: "<form>\n  <input type=\"text\" placeholder=\"Нэр\">\n  <button>Илгээх</button>\n</form>",
+    quiz: { ask: "Бичих талбар үүсгэх таг аль нь вэ?", options: ["input", "label", "p"], right: 0 } },
+  { words: ["хувьсагч", "huvisagch", "js хувьсагч", "javascript хувьсагч"],
+    text: "JavaScript: хувьсагч бол утга хадгалах хайрцаг. let өөрчлөгдөнө, const өөрчлөгдөхгүй.",
+    code: "let nas = 15;\nconst ner = \"Бат\";\nconsole.log(ner, nas);",
+    quiz: { ask: "Өөрчлөгдөхгүй утгыг юугаар зарлах вэ?", options: ["let", "const", "print"], right: 1 } },
+  { words: ["функц", "funkts", "function"],
+    text: "JavaScript: функц бол дахин дахин дуудаж болох код.",
+    code: "function mend(ner) {\n  return \"Сайн уу, \" + ner;\n}\nconsole.log(mend(\"Бат\"));",
+    quiz: { ask: "Функцээс үр дүн буцаах үг аль нь вэ?", options: ["return", "break", "let"], right: 0 } },
+  { words: ["python", "пайтон", "хэвлэх"],
+    text: "Python: print дэлгэцэнд хэвлэнэ.",
+    code: "ner = \"Бат\"\nprint(\"Сайн уу\", ner)",
+    quiz: { ask: "Python-д дэлгэцэнд хэвлэх команд аль нь вэ?", options: ["echo", "print", "console.log"], right: 1 } },
+  { words: ["давталт", "davtalt", "loop", "for"],
+    text: "Давталт нэг кодыг олон удаа ажиллуулна (Python жишээ).",
+    code: "for i in range(3):\n    print(i)",
+    quiz: { ask: "range(3) ямар тоонууд өгөх вэ?", options: ["1, 2, 3", "0, 1, 2", "0, 1, 2, 3"], right: 1 } },
+  { words: ["нөхцөл", "nuhtsul", "if"],
+    text: "if нөхцөл үнэн үед код ажиллуулна, үгүй бол else ажиллана (Python жишээ).",
+    code: "nas = 15\nif nas >= 18:\n    print(\"Насанд хүрсэн\")\nelse:\n    print(\"Хүүхэд\")",
+    quiz: { ask: "Нөхцөл худал үед аль хэсэг ажиллах вэ?", options: ["if", "for", "else"], right: 2 } },
+  { name: "Догол мөр", words: ["догол", "paragraph", "<p>"],
+    text: "p тагаар догол мөр, br-ээр мөр таслана, hr зураас татна.",
+    code: "<p>Нэг<br>Хоёр<\/p>\n<hr>",
+    quiz: { ask: "Мөр таслах таг?", options: ["<br>", "<hr>", "<p>"], right: 0 } },
+  { name: "Текст тодруулах", words: ["тодруулах", "bold", "strong", "налуу"],
+    text: "strong тод, em налуу, mark будсан, del дарсан текст.",
+    code: "<strong>Тод<\/strong> <em>Налуу<\/em> <mark>Будсан<\/mark> <del>Хуучин<\/del>",
+    quiz: { ask: "Налуу бичих таг?", options: ["strong", "em", "mark"], right: 1 } },
+  { name: "div ба span", words: ["div", "span"],
+    text: "div бол бүтэн мөр эзлэх хайрцаг, span бол мөр доторх жижиг хэсэг.",
+    code: "<div>Хайрцаг<\/div>\n<p>Энэ <span style=\"color:red\">улаан<\/span> үг<\/p>",
+    quiz: { ask: "Мөр доторх хэсгийг юугаар тэмдэглэх вэ?", options: ["div", "span", "hr"], right: 1 } },
+  { name: "class ба id", words: ["class", "класс", "id атрибут"],
+    text: "class олон элементэд, id зөвхөн нэг элементэд өгөх нэр.",
+    code: "<style>\n  .red { color: red; }\n  #top { font-size: 30px; }\n<\/style>\n<p class=\"red\" id=\"top\">Сайн уу<\/p>",
+    quiz: { ask: "CSS-д class-ыг ямар тэмдгээр дуудах вэ?", options: ["#", ".", "@"], right: 1 } },
+  { name: "Видео, дуу", words: ["видео", "video", "audio", "дуу оруулах"],
+    text: "video, audio тагаар тоглуулна. controls нь удирдах товч гаргана.",
+    code: "<video src=\"kino.mp4\" controls width=\"320\"><\/video>\n<audio src=\"duu.mp3\" controls><\/audio>",
+    quiz: { ask: "Удирдах товч гаргах атрибут?", options: ["controls", "play", "src"], right: 0 } },
+  { name: "iframe", words: ["iframe", "хуудас дотор"],
+    text: "iframe нь хуудас дотор өөр хуудас харуулна.",
+    code: "<iframe src=\"https://example.com\" width=\"300\" height=\"200\"><\/iframe>",
+    quiz: { ask: "Өөр хуудас харуулах таг?", options: ["frame", "iframe", "link"], right: 1 } },
+  { name: "Сонголт", words: ["сонголт", "select", "checkbox", "radio"],
+    text: "select жагсаалтаас, radio нэгийг, checkbox олныг сонгуулна.",
+    code: "<select><option>Улаан<\/option><option>Хөх<\/option><\/select>\n<label><input type=\"radio\" name=\"a\"> Нэг<\/label>\n<label><input type=\"checkbox\"> Олон<\/label>",
+    quiz: { ask: "Зөвхөн нэгийг сонгуулах төрөл?", options: ["checkbox", "radio", "text"], right: 1 } },
+  { name: "Урт текст", words: ["textarea", "урт текст"],
+    text: "textarea олон мөр бичих талбар, label нь талбарын нэр.",
+    code: "<label for=\"m\">Мессеж<\/label>\n<textarea id=\"m\" rows=\"4\"><\/textarea>",
+    quiz: { ask: "Олон мөртэй талбар?", options: ["input", "textarea", "label"], right: 1 } },
+  { name: "Хуудасны хэсгүүд", words: ["semantic", "header", "footer", "nav", "хэсгүүд"],
+    text: "header, nav, main, footer нь хуудасны хэсгүүдийг нэрлэнэ.",
+    code: "<header>Толгой<\/header>\n<nav>Цэс<\/nav>\n<main>Үндсэн<\/main>\n<footer>Хөл<\/footer>",
+    quiz: { ask: "Цэсийн холбоосыг аль тагт хийх вэ?", options: ["nav", "footer", "main"], right: 0 } },
+  { name: "meta", words: ["meta", "charset", "viewport"],
+    text: "meta тохиргоо өгнө. UTF-8 монгол үсгийг зөв харуулна.",
+    code: "<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
+    quiz: { ask: "meta-г хаана бичих вэ?", options: ["body", "head", "footer"], right: 1 } },
+  { name: "canvas ба svg", words: ["canvas", "svg", "зурах"],
+    text: "canvas дээр JavaScript-ээр, svg-д тагаар зурна.",
+    code: "<svg width=\"100\" height=\"100\">\n  <circle cx=\"50\" cy=\"50\" r=\"40\" fill=\"blue\"/>\n<\/svg>\n<canvas id=\"c\"><\/canvas>",
+    quiz: { ask: "svg дотор дугуй зурах таг?", options: ["round", "circle", "dot"], right: 1 } },
+  { name: "💼 IT инженер гэж хэн бэ", words: ["инженер", "engineer", "it гэж"],
+    text: "Програм, вэб, апп бүтээж, алдааг засаж, сервер, сүлжээ, өгөгдлийг хариуцдаг хүн." },
+  { name: "🗺️ IT инженер болох зам", words: ["яаж болох", "болох", "roadmap", "зөвлөгөө"],
+    text: "1. HTML, CSS\n2. JavaScript эсвэл Python\n3. Git ба GitHub\n4. SQL (өгөгдлийн сан)\n5. Жижиг төслүүд хийх\n6. Англи хэл, математик\nӨдөр бүр бага ч гэсэн код бич." },
+  { name: "🧭 IT мэргэжлүүд", words: ["мэргэжил", "чиглэл"],
+    text: "Frontend (харагдах хэсэг), Backend (сервер), Mobile (утасны апп), Game (тоглоом), Data/AI, Сүлжээ, Кибер аюулгүй байдал." },
+  { name: "JavaScript", words: ["javascript"],
+    text: "Вэб хуудсыг хөдөлгөөнтэй болгодог хэл.",
+    code: "console.log(\"Сайн уу\");" },
+  { name: "Java", words: ["java"],
+    text: "Android апп, том системд хэрэглэдэг.",
+    code: "public class Main {\n  public static void main(String[] args) {\n    System.out.println(\"Сайн уу\");\n  }\n}" },
+  { name: "C", words: ["c хэл"],
+    text: "Систем, төхөөрөмжийн програмд хэрэглэдэг.",
+    code: "#include <stdio.h>\nint main() {\n  printf(\"Сайн уу\");\n  return 0;\n}" },
+  { name: "C++", words: ["c++"],
+    text: "Тоглоом, хурдан програмд хэрэглэдэг.",
+    code: "#include <iostream>\nint main() {\n  std::cout << \"Сайн уу\";\n}" },
+  { name: "C#", words: ["c#"],
+    text: "Unity тоглоом, Windows апп хийдэг.",
+    code: "Console.WriteLine(\"Сайн уу\");" },
+  { name: "PHP", words: ["php"],
+    text: "Вэбийн сервер талын хэл.",
+    code: "<?php\n  echo \"Сайн уу\";\n?>" },
+  { name: "SQL", words: ["sql"],
+    text: "Өгөгдлийн сангаас мэдээлэл авна.",
+    code: "SELECT ner, nas FROM suragch WHERE nas > 14;" },
+  { name: "Lua", words: ["lua", "roblox"],
+    text: "Roblox тоглоом хийхэд ашигладаг Luau хэл үүн дээр суурилсан.",
+    code: "print(\"Сайн уу\")" },
+  { name: "Git", words: ["git"],
+    text: "Кодын өөрчлөлтийг хадгалдаг хэрэгсэл.",
+    code: "git init\ngit add .\ngit commit -m \"ehnii huvilbar\"" }
+];
+
+const chat = document.getElementById("chat");
+const input = document.getElementById("input");
+
+// Чатад мессеж нэмэх
+function addMessage(text, type, code) {
+  const p = document.createElement("p");
+  p.className = "msg " + type;
+  p.textContent = text;
+  chat.appendChild(p);
+  if (code) {
+    const pre = document.createElement("pre");
+    pre.textContent = code;
+    chat.appendChild(pre);
+  }
+  chat.scrollTop = chat.scrollHeight;
+}
+
+// Сорилт харуулах
+let score = 0, total = 0;
+// Асуусан сэдвийн сорилтыг хадгална
+const saved = [];
+function saveQuiz(quiz) {
+  if (quiz && !saved.some(x => x.ask === quiz.ask)) saved.push(quiz);
+  document.getElementById("test").textContent = "🏆 Сорилт (" + saved.length + ")";
+}
+
+let queue = [];
+function startTest() {
+  if (!saved.length) { addMessage("Эхлээд ядаж нэг зүйл асуугаарай.", "bot"); return; }
+  score = 0; total = 0;
+  queue = saved.slice();
+  document.getElementById("test").disabled = true;
+  showQuiz(queue.shift());
+}
+
+function showQuiz(quiz) {
+  if (!quiz) return;
+  addMessage("❓ Сорилт: " + quiz.ask, "bot");
+  const box = document.createElement("div");
+  box.className = "quiz";
+  quiz.options.forEach((option, i) => {
+    const b = document.createElement("button");
+    b.textContent = option;
+    b.onclick = () => {
+      box.querySelectorAll("button").forEach(x => x.disabled = true);
+      total++;
+      if (i === quiz.right) score++;
+      const result = i === quiz.right ? "✅ Зөв! 🎉" : "❌ Буруу 😅 Зөв хариулт: " + quiz.options[quiz.right];
+      addMessage(result + " (Оноо: " + score + "/" + total + ")", "bot");
+      if (queue.length) showQuiz(queue.shift());
+      else {
+        addMessage("🏁 Сорилт дууслаа! 🥳 Нийт оноо: " + score + "/" + total, "bot");
+        document.getElementById("test").disabled = false;
+      }
+    };
+    box.appendChild(b);
+  });
+  chat.appendChild(box);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+// Асуултад тохирох хариулт хайх
+function answer(question) {
+  const q = question.toLowerCase();
+  // Зөвхөн тагийн нэр бичсэн бол (жишээ нь: kbd эсвэл <kbd>)
+  const tag = tags.find(x => x[0] === q.replace(/[<>\/]/g, ""));
+  if (tag) {
+    const item = tagItem(tag);
+    addMessage(item.text, "bot", item.code);
+    saveQuiz(item.quiz);
+    return;
+  }
+  // Хамгийн урт таарсан түлхүүр үгтэй сэдвийг сонгоно
+  let found, best = 0;
+  knowledge.forEach(item => item.words.forEach(w => {
+    if (q.includes(w) && w.length > best) { found = item; best = w.length; }
+  }));
+  if (found) {
+    addMessage(found.text, "bot", found.code);
+    saveQuiz(found.quiz);
+  } else {
+    addMessage("Энэ талаар мэдэхгүй байна. Бүтэц, зураг, холбоос, хүснэгт, өнгө, хувьсагч, функц, python, давталт, нөхцөл гэснээс асуугаарай.", "bot");
+  }
+}
+
+function send() {
+  const question = input.value.trim();
+  if (!question) return;
+  addMessage(question, "user");
+  input.value = "";
+  answer(question);
+}
+
+// Сэдвийн товчнууд
+knowledge.forEach(item => {
+  const b = document.createElement("button");
+  b.textContent = item.name || item.words[0];
+  b.onclick = () => {
+    addMessage(b.textContent, "user");
+    addMessage(item.text, "bot", item.code);
+    saveQuiz(item.quiz);
+  };
+  document.getElementById("topics").appendChild(b);
+});
+
+
+// ===== БҮХ ТАГ ("таг:тайлбар" хэлбэрээр нэмнэ) =====
+const tags = `html:хуудасны үндэс;head:тохиргооны хэсэг;body:харагдах агуулга;title:табын нэр;base:холбоосын үндсэн хаяг;link:гадны файл (CSS) холбох;meta:хуудасны мэдээлэл;style:CSS бичих;script:JavaScript бичих;noscript:JavaScript унтарсан үед харагдах;template:хуулж ашиглах нуугдмал загвар;slot:вэб компонентын суулгах зай
+header:толгой хэсэг;footer:хөл хэсэг;main:үндсэн агуулга;nav:цэс;section:бүлэг;article:бие даасан нийтлэл;aside:хажуугийн хэсэг;address:холбоо барих мэдээлэл;search:хайлтын хэсэг;hgroup:гарчиг ба дэд тайлбарын бүлэг;h1:1-р түвшний гарчиг;h2:2-р түвшний гарчиг;h3:3-р түвшний гарчиг;h4:4-р түвшний гарчиг;h5:5-р түвшний гарчиг;h6:6-р түвшний гарчиг
+p:догол мөр;br:мөр таслах;hr:хөндлөн зураас;pre:бичсэн хэлбэрээр нь харуулах;blockquote:урт ишлэл;ol:дугаартай жагсаалт;ul:цэгтэй жагсаалт;li:жагсаалтын мөр;menu:командын жагсаалт;dl:тайлбарт жагсаалт;dt:нэр томьёо;dd:нэр томьёоны тайлбар;figure:зураг, диаграммын хүрээ;figcaption:figure-ийн тайлбар;div:блок хайрцаг
+a:холбоос;em:онцлох налуу;strong:чухал тод;small:жижиг текст;s:хүчингүй болсон зурсан текст;cite:бүтээлийн нэр;q:богино ишлэл;dfn:тодорхойлж буй нэр томьёо;abbr:товчилсон үг;ruby:ханзны дуудлагын тэмдэглэгээ;rt:ruby-ийн дуудлага;rp:ruby дэмжихгүй үеийн хаалт;data:машинд уншигдах утга;time:цаг, огноо;code:кодын хэсэг;var:хувьсагчийн нэр;samp:програмын гаралт;kbd:гарын товч;sub:доод индекс;sup:дээд индекс;i:налуу нэр томьёо;b:тод харагдах текст;u:доогуур зураас;mark:будаж тодруулах;bdi:бичгийн чиглэлийг тусгаарлах;bdo:бичгийн чиглэлийг өөрчлөх;span:мөр доторх хэсэг;wbr:мөр таслаж болох цэг;ins:нэмсэн текст;del:устгасан текст
+img:зураг;picture:дэлгэцэнд тохирсон зураг сонгох;source:медиа эх сурвалж;iframe:хуудас дотор хуудас;embed:гадны контент суулгах;object:гадны объект;video:видео;audio:дуу;track:хадмал;map:дарагдах хэсэгтэй зургийн зураглал;area:map-ийн дарагдах хэсэг;svg:вектор зураг;math:математик томьёо;canvas:JavaScript-ээр зурах талбар
+table:хүснэгт;caption:хүснэгтийн гарчиг;colgroup:баганын бүлэг;col:баганын тохиргоо;thead:хүснэгтийн толгой хэсэг;tbody:хүснэгтийн бие;tfoot:хүснэгтийн хөл;tr:хүснэгтийн мөр;td:хүснэгтийн нүд;th:толгой нүд
+form:форм;label:талбарын нэр;input:оруулах талбар;button:товч;select:сонголтын жагсаалт;datalist:санал болгох утгууд;optgroup:сонголтын бүлэг;option:нэг сонголт;textarea:олон мөртэй талбар;output:тооцооны үр дүн;progress:явцын зурвас;meter:хэмжүүр;fieldset:талбаруудын бүлэг;legend:fieldset-ийн гарчиг;details:дарахад нээгдэх хэсэг;summary:details-ийн гарчиг;dialog:харилцах цонх`.split(/[;\n]/).map(x => x.split(":"));
+const voids = ["base","link","meta","br","hr","wbr","img","source","embed","track","area","col","input"];
+function tagItem([t, d]) {
+  const others = tags.filter(x => x[0] !== t).sort(() => Math.random() - 0.5).slice(0, 2).map(x => "<" + x[0] + ">");
+  const right = Math.floor(Math.random() * 3);
+  others.splice(right, 0, "<" + t + ">");
+  return { text: "<" + t + "> — " + d,
+    code: voids.includes(t) ? "<" + t + ">" : "<" + t + ">...</" + t + ">",
+    quiz: { ask: "Аль таг вэ: " + d + "?", options: others, right: right } };
+}
+const tagBox = document.getElementById("tags");
+tags.forEach(x => {
+  const b = document.createElement("button");
+  b.textContent = x[0];
+  b.onclick = () => {
+    const item = tagItem(x);
+    addMessage(item.text, "bot", item.code);
+    saveQuiz(item.quiz);
+  };
+  tagBox.appendChild(b);
+});
+
+document.getElementById("test").onclick = startTest;
+document.getElementById("send").onclick = send;
+input.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+addMessage("Сайн байна уу! 👋 HTML, CSS, JavaScript, Python-оос юу асуух вэ? Асууж дуусаад Сорилт товч дараарай.", "bot");
+</script>
+</body>
+</html>
